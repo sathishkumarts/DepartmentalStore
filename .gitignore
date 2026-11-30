@@ -7,3 +7,4 @@ backups/*
 .env
 .vercel/
 node_modules/
+data/.secret_key

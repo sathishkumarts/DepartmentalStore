@@ -4,13 +4,18 @@
     "name_ta": "பச்சரிசி",
     "name_en": "Raw Rice",
     "category": "Rice",
-    "price": 62.0,
+    "price": 65.0,
     "unit": "kg",
     "notes": "summa test",
     "active": true,
     "created_at": "2026-11-30T22:39:40+05:30",
-    "updated_at": "2026-11-30T22:57:42+05:30",
+    "updated_at": "2026-12-01T00:15:44+05:30",
     "history": [
+      {
+        "old_price": 62.0,
+        "new_price": 65.0,
+        "updated_at": "2026-12-01T00:15:44+05:30"
+      },
       {
         "old_price": 60,
         "new_price": 62.0,
