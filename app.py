@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import io
 import os
 import re
 import secrets
@@ -17,13 +19,19 @@ from werkzeug.security import check_password_hash, generate_password_hash
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 BACKUPS = ROOT / "backups"
-for folder in (DATA, BACKUPS):
-    folder.mkdir(exist_ok=True)
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+if not DATABASE_URL:
+    for folder in (DATA, BACKUPS):
+        folder.mkdir(exist_ok=True)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("ARASU_SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+secret = os.environ.get("ARASU_SECRET_KEY")
+if not secret and DATABASE_URL:
+    secret = hashlib.sha256((DATABASE_URL + "|ARASU_MALIGAI_SESSION").encode()).hexdigest()
+app.secret_key = secret or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=bool(os.environ.get("VERCEL")))
 FILES = {"products": DATA / "products.json", "settings": DATA / "settings.json", "stats": DATA / "search_stats.json"}
+_DB_READY = False
 
 SAMPLES = [
     ("பச்சரிசி", "Raw Rice", "Rice", 60, "kg", ""),
@@ -60,17 +68,77 @@ def atomic_write(path: Path, value):
         if os.path.exists(tmp): os.unlink(tmp)
 
 def read_json(key, fallback):
+    if DATABASE_URL:
+        try:
+            return _db_read(key, fallback)
+        except Exception:
+            # The local copy is a read-only offline cache when running outside Vercel.
+            if not os.environ.get("VERCEL") and FILES[key].exists():
+                with FILES[key].open(encoding="utf-8") as f: return json.load(f)
+            raise
     try:
         with FILES[key].open(encoding="utf-8") as f: return json.load(f)
     except (OSError, ValueError): return fallback
 
+def _db_connect():
+    import psycopg
+    return psycopg.connect(DATABASE_URL, connect_timeout=8)
+
+def _seed_value(key, fallback):
+    try:
+        with FILES[key].open(encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return fallback
+
+def _db_ensure():
+    global _DB_READY
+    if _DB_READY: return
+    from psycopg.types.json import Jsonb
+    defaults={"products":[],"settings":{"store_name":"ARASU MALIGAI","password_hash":generate_password_hash("1234"),"currency":"INR"},"stats":{"search_counts":{}}}
+    with _db_connect() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS arasu_app_data (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())")
+        conn.execute("CREATE TABLE IF NOT EXISTS arasu_product_backups (id BIGSERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), value JSONB NOT NULL)")
+        for key in FILES:
+            value=_seed_value(key, defaults[key])
+            if key=="products" and not value:
+                stamp=now(); value=[dict(id=f"prod_{i:03}",name_ta=n,name_en=e,category=c,price=p,unit=u,notes=note,active=True,created_at=stamp,updated_at=stamp,history=[]) for i,(n,e,c,p,u,note) in enumerate(SAMPLES,1)]
+            conn.execute("INSERT INTO arasu_app_data (key,value) VALUES (%s,%s) ON CONFLICT (key) DO NOTHING",(key,Jsonb(value)))
+    _DB_READY=True
+
+def _db_read(key, fallback):
+    _db_ensure()
+    with _db_connect() as conn:
+        row=conn.execute("SELECT value FROM arasu_app_data WHERE key=%s",(key,)).fetchone()
+    value=row[0] if row else fallback
+    # Keep a fresh local cache for local runs with a cloud database configured.
+    if not os.environ.get("VERCEL"):
+        atomic_write(FILES[key],value)
+    return value
+
+def write_json(key, value):
+    if DATABASE_URL:
+        from psycopg.types.json import Jsonb
+        _db_ensure()
+        with _db_connect() as conn:
+            if key=="products":
+                old=conn.execute("SELECT value FROM arasu_app_data WHERE key='products'").fetchone()
+                if old: conn.execute("INSERT INTO arasu_product_backups (value) VALUES (%s)",(Jsonb(old[0]),))
+            conn.execute("INSERT INTO arasu_app_data (key,value,updated_at) VALUES (%s,%s,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",(key,Jsonb(value)))
+        if not os.environ.get("VERCEL"):
+            atomic_write(FILES[key],value)
+        return
+    atomic_write(FILES[key],value)
+
 def write_products(products):
+    if DATABASE_URL:
+        write_json("products",products)
+        return
     if FILES["products"].exists():
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         shutil.copy2(FILES["products"], BACKUPS / f"products-{stamp}.json")
-    atomic_write(FILES["products"], products)
+    write_json("products", products)
 
 def init_data():
+    if DATABASE_URL: return
     if not FILES["products"].exists():
         stamp = now()
         atomic_write(FILES["products"], [dict(id=f"prod_{i:03}", name_ta=n, name_en=e, category=c, price=p, unit=u, notes=note, active=True, created_at=stamp, updated_at=stamp, history=[]) for i,(n,e,c,p,u,note) in enumerate(SAMPLES,1)])
@@ -140,6 +208,19 @@ def home(): return render_template("index.html")
 @app.get("/admin")
 def admin_page(): return render_template("admin.html")
 
+@app.get("/service-worker.js")
+def service_worker(): return send_file(ROOT/"public"/"service-worker.js",mimetype="application/javascript")
+
+@app.get("/manifest.webmanifest")
+def manifest(): return send_file(ROOT/"public"/"manifest.webmanifest",mimetype="application/manifest+json")
+
+@app.get("/api/health")
+def health():
+    if DATABASE_URL:
+        _db_ensure()
+        return jsonify(ok=True,storage="postgres")
+    return jsonify(ok=True,storage="local-json")
+
 @app.get("/api/session")
 def session_info():
     if not session.get("csrf_token"): session["csrf_token"]=secrets.token_urlsafe(24)
@@ -178,7 +259,7 @@ def product_detail(pid):
 def count_search(pid):
     p=find_product(pid)
     if not p or not p.get("active",True): return jsonify(error="பொருள் கிடைக்கவில்லை"),404
-    stats=read_json("stats",{"search_counts":{}}); counts=stats.setdefault("search_counts",{}); counts[pid]=int(counts.get(pid,0))+1; atomic_write(FILES["stats"],stats)
+    stats=read_json("stats",{"search_counts":{}}); counts=stats.setdefault("search_counts",{}); counts[pid]=int(counts.get(pid,0))+1; write_json("stats",stats)
     return jsonify(ok=True)
 
 @app.post("/api/admin/login")
@@ -257,7 +338,7 @@ def history(pid):
 
 @app.get("/api/admin/backup")
 @admin_required
-def backup(): return send_file(FILES["products"],as_attachment=True,download_name="arasu-maligai-products.json",mimetype="application/json")
+def backup(): return send_file(io.BytesIO(json.dumps(products(),ensure_ascii=False,indent=2).encode("utf-8")),as_attachment=True,download_name="arasu-maligai-products.json",mimetype="application/json")
 
 @app.post("/api/admin/restore-backup")
 @admin_required
@@ -280,6 +361,12 @@ def change_password():
     body=request.get_json(silent=True) or {}; old=str(body.get("old_password","")); new=str(body.get("new_password","")); settings=read_json("settings",{})
     if not check_password_hash(settings.get("password_hash",""),old): return jsonify(error="தற்போதைய கடவுச்சொல் தவறு"),400
     if len(new)<4 or len(new)>128: return jsonify(error="புதிய கடவுச்சொல் குறைந்தது 4 எழுத்துகள் இருக்க வேண்டும்"),400
-    settings["password_hash"]=generate_password_hash(new); atomic_write(FILES["settings"],settings); return jsonify(ok=True)
+    settings["password_hash"]=generate_password_hash(new); write_json("settings",settings); return jsonify(ok=True)
+
+@app.after_request
+def prevent_api_cache(response):
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"]="no-store, max-age=0"
+    return response
 
 if __name__=="__main__": app.run(host="127.0.0.1",port=5000,debug=False)

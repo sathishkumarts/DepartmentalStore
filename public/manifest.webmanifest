@@ -1,0 +1,10 @@
+{
+  "name": "ARASU MALIGAI Grocery Prices",
+  "short_name": "ARASU MALIGAI",
+  "description": "Tamil, English and Tanglish grocery price lookup",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f9f6",
+  "theme_color": "#247a45",
+  "icons": [{"src":"/icons/store.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
