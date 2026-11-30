@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import shutil
+import tempfile
+import unicodedata
+from datetime import datetime
+from functools import wraps
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, render_template, request, send_file, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data"
+BACKUPS = ROOT / "backups"
+for folder in (DATA, BACKUPS):
+    folder.mkdir(exist_ok=True)
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("ARASU_SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+FILES = {"products": DATA / "products.json", "settings": DATA / "settings.json", "stats": DATA / "search_stats.json"}
+
+SAMPLES = [
+    ("பச்சரிசி", "Raw Rice", "Rice", 60, "kg", ""),
+    ("புழுங்கல் அரிசி", "Boiled Rice", "Rice", 58, "kg", ""),
+    ("துவரம் பருப்பு", "Toor Dal", "Dal", 150, "kg", ""),
+    ("உளுந்து", "Urad Dal", "Dal", 130, "kg", ""),
+    ("கடலை பருப்பு", "Chana Dal", "Dal", 90, "kg", ""),
+    ("சர்க்கரை", "Sugar", "Essentials", 45, "kg", ""),
+    ("கோதுமை", "Wheat", "Grains", 42, "kg", ""),
+    ("ரவை", "Rava", "Flour", 48, "kg", ""),
+    ("மைதா", "Maida", "Flour", 40, "kg", ""),
+    ("கடலை எண்ணெய்", "Groundnut Oil", "Oil", 180, "litre", ""),
+]
+TANGLISH_NAMES = {
+    "பச்சரிசி": "Pacharisi", "புழுங்கல் அரிசி": "Puzhungal arisi",
+    "துவரம் பருப்பு": "Thuvaram paruppu", "உளுந்து": "Ulundhu",
+    "கடலை பருப்பு": "Kadalai paruppu", "சர்க்கரை": "Sakkarai",
+    "கோதுமை": "Gothumai", "ரவை": "Rava", "மைதா": "Maida",
+    "கடலை எண்ணெய்": "Kadalai ennai",
+}
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+def atomic_write(path: Path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(value, f, ensure_ascii=False, indent=2)
+            f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def read_json(key, fallback):
+    try:
+        with FILES[key].open(encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return fallback
+
+def write_products(products):
+    if FILES["products"].exists():
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        shutil.copy2(FILES["products"], BACKUPS / f"products-{stamp}.json")
+    atomic_write(FILES["products"], products)
+
+def init_data():
+    if not FILES["products"].exists():
+        stamp = now()
+        atomic_write(FILES["products"], [dict(id=f"prod_{i:03}", name_ta=n, name_en=e, category=c, price=p, unit=u, notes=note, active=True, created_at=stamp, updated_at=stamp, history=[]) for i,(n,e,c,p,u,note) in enumerate(SAMPLES,1)])
+    if not FILES["settings"].exists(): atomic_write(FILES["settings"], {"store_name":"ARASU MALIGAI", "password_hash":generate_password_hash("1234"), "currency":"INR"})
+    if not FILES["stats"].exists(): atomic_write(FILES["stats"], {"search_counts":{}})
+init_data()
+
+# Common spoken Tanglish spellings for Tamil letters. This is intentionally
+# lightweight and accepts the common double-consonant spelling in paruppu.
+VOWELS = {"அ":"a", "ஆ":"aa", "இ":"i", "ஈ":"ee", "உ":"u", "ஊ":"oo", "எ":"e", "ஏ":"e", "ஐ":"ai", "ஒ":"o", "ஓ":"o", "ஔ":"au"}
+SIGNS = {"ா":"a", "ி":"i", "ீ":"ee", "ு":"u", "ூ":"oo", "ெ":"e", "ே":"e", "ை":"ai", "ொ":"o", "ோ":"o", "ௌ":"au"}
+CONS = {"க":"k", "ங":"ng", "ச":"s", "ஞ":"nj", "ட":"t", "ண":"n", "த":"th", "ந":"n", "ப":"p", "ம":"m", "ய":"y", "ர":"r", "ல":"l", "வ":"v", "ழ":"zh", "ள":"l", "ற":"r", "ன":"n", "ஜ":"j", "ஷ":"sh", "ஸ":"s", "ஹ":"h", "ஃ":"h"}
+PULLI = "்"
+def romanize(text):
+    out=[]; i=0
+    while i < len(text):
+        ch=text[i]
+        if ch in VOWELS: out.append(VOWELS[ch])
+        elif ch in CONS:
+            base=CONS[ch]
+            if i+1<len(text) and text[i+1]==PULLI: out.append(base); i+=1
+            elif i+1<len(text) and text[i+1] in SIGNS: out.append(base+SIGNS[text[i+1]]); i+=1
+            else: out.append(base+"a")
+        elif ch in SIGNS or ch==PULLI: pass
+        else: out.append(ch)
+        i+=1
+    return "".join(out).casefold()
+
+def norm(s): return "".join(ch for ch in unicodedata.normalize("NFKC", str(s)).casefold().strip() if ch.isalnum())
+
+def matches(product, q):
+    query=norm(q)
+    if not query: return True
+    fields=[product.get("name_ta", ""), product.get("name_en", ""), product.get("category", ""), product.get("tanglish_name", ""), TANGLISH_NAMES.get(product.get("name_ta", ""), ""), romanize(product.get("name_ta", ""))]
+    return any(query in norm(field) for field in fields)
+
+def public_product(p):
+    out={k:v for k,v in p.items() if k not in ("history", "active")}
+    out["name_tanglish"] = p.get("tanglish_name") or TANGLISH_NAMES.get(p.get("name_ta", "")) or romanize(p.get("name_ta", ""))
+    if p.get("unit")=="kg":
+        out["price_500g"]=round(float(p["price"])/2,2); out["price_250g"]=round(float(p["price"])/4,2)
+    return out
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("admin"): return jsonify(error="நிர்வாகி உள்நுழைவு தேவை"), 401
+        return fn(*args, **kwargs)
+    return wrapped
+
+def products(): return read_json("products", [])
+def valid_price(value):
+    try: n=float(value); return n if n>0 and n<1e9 else None
+    except (TypeError, ValueError): return None
+def find_product(pid): return next((p for p in products() if p["id"]==pid), None)
+def csrf_ok(): return request.headers.get("X-CSRF-Token") == session.get("csrf_token")
+def csrf_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not csrf_ok(): return jsonify(error="பாதுகாப்பு சரிபார்ப்பு தோல்வியடைந்தது. பக்கத்தை புதுப்பிக்கவும்."), 403
+        return fn(*args, **kwargs)
+    return wrapped
+
+@app.get("/")
+def home(): return render_template("index.html")
+
+@app.get("/admin")
+def admin_page(): return render_template("admin.html")
+
+@app.get("/api/session")
+def session_info():
+    if not session.get("csrf_token"): session["csrf_token"]=secrets.token_urlsafe(24)
+    return jsonify(admin=bool(session.get("admin")), csrf_token=session["csrf_token"])
+
+@app.get("/api/products")
+def api_products():
+    rows=sorted((public_product(p) for p in products() if p.get("active",True)),key=lambda p:norm(p.get("name_ta","")))
+    return jsonify(rows)
+
+@app.get("/api/products/search")
+def search_products():
+    q=request.args.get("q", "")
+    return jsonify([public_product(p) for p in products() if p.get("active",True) and matches(p,q)])
+
+@app.get("/api/products/frequent")
+def frequent():
+    counts=read_json("stats",{"search_counts":{}}).get("search_counts",{})
+    rows=[p for p in products() if p.get("active",True)]
+    rows.sort(key=lambda p:(-counts.get(p["id"],0), norm(p["name_ta"])))
+    return jsonify([public_product(p) for p in rows[:8]])
+
+@app.get("/api/products/recent")
+def recent_products():
+    rows=[p for p in products() if p.get("active",True)]
+    rows.sort(key=lambda p:p.get("updated_at", ""), reverse=True)
+    return jsonify([public_product(p) for p in rows[:5]])
+
+@app.get("/api/products/<pid>")
+def product_detail(pid):
+    p=find_product(pid)
+    if not p or not p.get("active",True): return jsonify(error="பொருள் கிடைக்கவில்லை"),404
+    return jsonify(public_product(p))
+
+@app.post("/api/products/<pid>/search")
+def count_search(pid):
+    p=find_product(pid)
+    if not p or not p.get("active",True): return jsonify(error="பொருள் கிடைக்கவில்லை"),404
+    stats=read_json("stats",{"search_counts":{}}); counts=stats.setdefault("search_counts",{}); counts[pid]=int(counts.get(pid,0))+1; atomic_write(FILES["stats"],stats)
+    return jsonify(ok=True)
+
+@app.post("/api/admin/login")
+@csrf_required
+def login():
+    settings=read_json("settings",{}); password=str(request.json.get("password", "")) if request.is_json else ""
+    if not check_password_hash(settings.get("password_hash", ""),password): return jsonify(error="தவறான கடவுச்சொல். மீண்டும் முயற்சிக்கவும்."),401
+    session.clear(); session["admin"]=True; session["csrf_token"]=secrets.token_urlsafe(24)
+    return jsonify(ok=True,csrf_token=session["csrf_token"])
+
+@app.post("/api/admin/logout")
+@admin_required
+@csrf_required
+def logout(): session.clear(); return jsonify(ok=True)
+
+@app.get("/api/admin/products")
+@admin_required
+def admin_products(): return jsonify([dict(p, name_tanglish=p.get("tanglish_name") or TANGLISH_NAMES.get(p.get("name_ta", "")) or romanize(p.get("name_ta", ""))) for p in products()])
+
+@app.get("/api/admin/stats")
+@admin_required
+def admin_stats():
+    rows=products(); today=datetime.now().astimezone().date().isoformat()
+    return jsonify(active=sum(1 for p in rows if p.get("active",True)),archived=sum(1 for p in rows if not p.get("active",True)),total=len(rows),updated_today=sum(1 for p in rows if p.get("updated_at","").startswith(today)))
+
+def validate_payload(data, existing=None):
+    data=data or {}; name=str(data.get("name_ta", "")).strip(); english=str(data.get("name_en", "")).strip(); unit=str(data.get("unit", "kg")).lower().strip()
+    price=valid_price(data.get("price"))
+    if not name: return None,"தமிழ் பெயர் கட்டாயம்"
+    if len(name)>100 or len(english)>100: return None,"பெயர் 100 எழுத்துகளுக்குள் இருக்க வேண்டும்"
+    if price is None: return None,"விலை பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்"
+    if unit not in ("kg","litre","piece","packet"): return None,"அலகு செல்லாது"
+    return {"name_ta":name,"name_en":english,"tanglish_name":str(data.get("tanglish_name", "")).strip()[:100],"category":str(data.get("category", "")).strip()[:80],"price":price,"unit":unit,"notes":str(data.get("notes", "")).strip()[:500]},None
+
+@app.post("/api/admin/products")
+@admin_required
+@csrf_required
+def add_product():
+    body,error=validate_payload(request.get_json(silent=True))
+    if error: return jsonify(error=error),400
+    rows=products()
+    if any(norm(p.get("name_ta", ""))==norm(body["name_ta"]) for p in rows): return jsonify(error="இந்த தமிழ் பெயரில் பொருள் ஏற்கனவே உள்ளது"),409
+    stamp=now(); body.update(id="prod_"+secrets.token_hex(6),active=True,created_at=stamp,updated_at=stamp,history=[]); rows.append(body); write_products(rows)
+    return jsonify(body),201
+
+@app.put("/api/admin/products/<pid>")
+@admin_required
+@csrf_required
+def update_product(pid):
+    rows=products(); p=next((p for p in rows if p["id"]==pid),None)
+    if not p: return jsonify(error="பொருள் கிடைக்கவில்லை"),404
+    body,error=validate_payload(request.get_json(silent=True),p)
+    if error: return jsonify(error=error),400
+    if any(other["id"]!=pid and norm(other.get("name_ta", ""))==norm(body["name_ta"]) for other in rows): return jsonify(error="இந்த தமிழ் பெயரில் பொருள் ஏற்கனவே உள்ளது"),409
+    if float(body["price"]) != float(p["price"]): p.setdefault("history",[]).insert(0,{"old_price":p["price"],"new_price":body["price"],"updated_at":now()}); p["updated_at"]=now()
+    p.update(body); write_products(rows); return jsonify(p)
+
+def archive_action(pid,active):
+    rows=products(); p=next((p for p in rows if p["id"]==pid),None)
+    if not p: return jsonify(error="பொருள் கிடைக்கவில்லை"),404
+    p["active"]=active; write_products(rows); return jsonify(ok=True)
+@app.post("/api/admin/products/<pid>/archive")
+@admin_required
+@csrf_required
+def archive(pid): return archive_action(pid,False)
+@app.post("/api/admin/products/<pid>/restore")
+@admin_required
+@csrf_required
+def restore(pid): return archive_action(pid,True)
+
+@app.get("/api/admin/products/<pid>/history")
+@admin_required
+def history(pid):
+    p=find_product(pid)
+    return (jsonify(p.get("history",[])) if p else (jsonify(error="பொருள் கிடைக்கவில்லை"),404))
+
+@app.get("/api/admin/backup")
+@admin_required
+def backup(): return send_file(FILES["products"],as_attachment=True,download_name="arasu-maligai-products.json",mimetype="application/json")
+
+@app.post("/api/admin/restore-backup")
+@admin_required
+@csrf_required
+def restore_backup():
+    upload=request.files.get("file")
+    if not upload or not upload.filename.lower().endswith(".json"): return jsonify(error="சரியான JSON backup கோப்பைத் தேர்ந்தெடுக்கவும்"),400
+    try:
+        rows=json.load(upload.stream)
+        if not isinstance(rows,list) or any(not isinstance(p,dict) or not p.get("id") or not p.get("name_ta") or valid_price(p.get("price")) is None or p.get("unit") not in ("kg","litre","piece","packet") for p in rows): raise ValueError()
+        ids=[p["id"] for p in rows]
+        if len(set(ids))!=len(ids): raise ValueError()
+    except (ValueError,UnicodeDecodeError): return jsonify(error="Backup தரவு தவறானது; தற்போதைய தரவு மாற்றப்படவில்லை"),400
+    write_products(rows); return jsonify(ok=True)
+
+@app.post("/api/admin/password")
+@admin_required
+@csrf_required
+def change_password():
+    body=request.get_json(silent=True) or {}; old=str(body.get("old_password","")); new=str(body.get("new_password","")); settings=read_json("settings",{})
+    if not check_password_hash(settings.get("password_hash",""),old): return jsonify(error="தற்போதைய கடவுச்சொல் தவறு"),400
+    if len(new)<4 or len(new)>128: return jsonify(error="புதிய கடவுச்சொல் குறைந்தது 4 எழுத்துகள் இருக்க வேண்டும்"),400
+    settings["password_hash"]=generate_password_hash(new); atomic_write(FILES["settings"],settings); return jsonify(ok=True)
+
+if __name__=="__main__": app.run(host="127.0.0.1",port=5000,debug=False)
