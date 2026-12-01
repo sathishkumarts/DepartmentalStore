@@ -1,5 +1,6 @@
 {
   "store_name": "ARASU MALIGAI",
   "password_hash": "scrypt:32768:8:1$qkMWvL13u3rBmHRh$2a9b5d77e765a4a7fd1bbe3f8ad7038254ac46ecbd0fd5c5f8bfcd9985a4ffb400dfeea4133fd1019f056c8f6d126208d170545c9d6c28a7d873211d1bae6b4f",
-  "currency": "INR"
+  "currency": "INR",
+  "catalogue_version": 2
 }

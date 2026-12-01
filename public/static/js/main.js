@@ -10,27 +10,26 @@ const dict = {
     heroTitle: 'What are you looking for?',
     heroSub: 'Search in English, Tamil or Tanglish',
     try: 'Try:',
-    frequent: 'Frequently searched',
-    frequentSub: 'Tap a product to see today’s price',
-    all: 'All products',
+    categoriesTitle: 'Categories',
+    categoriesSub: 'Filter by product type',
+    allProducts: 'All Products',
     searchResults: 'Search results',
-    upToDate: 'Prices are kept up to date',
+    upToDate: 'Prices shown for all available quantities',
     print: 'Print price list',
-    recent: 'Recently updated',
-    recentSub: 'The 5 products updated most recently',
     printSubtitle: 'Grocery Price List',
     productCol: 'Product',
+    categoryCol: 'Category',
+    qtyCol: 'Base Qty',
     priceCol: 'Price',
-    unitCol: 'Unit',
     footer: 'Prices are maintained by the store administrator · ARASU MALIGAI',
     loading: 'Loading products...',
-    notFound: 'Product not found',
-    serverError: 'Could not reach the server. Please try again.',
-    updated: 'Last updated',
-    kg: 'kg',
-    litre: 'litre',
-    piece: 'piece',
-    packet: 'packet',
+    notFound: 'No matching products found',
+    priceNotUpdated: 'Price not updated',
+    updated: 'Updated',
+    selectQty: 'Select quantity',
+    fixedPack: 'Fixed pack',
+    bagPack: 'Bag / Bulk',
+    itemsCount: 'items',
   },
   ta: {
     tagline: 'மளிகைப் பொருட்களின் விலை – இனி உங்கள் விரல் நுனியில்!',
@@ -39,27 +38,26 @@ const dict = {
     heroTitle: 'உங்களுக்கு என்ன பொருள் வேண்டும்?',
     heroSub: 'தமிழ், ஆங்கிலம் அல்லது Tanglish-ல் தேடுங்கள்',
     try: 'தேடுக:',
-    frequent: 'அடிக்கடி தேடும் பொருட்கள்',
-    frequentSub: 'இன்றைய விலையைப் பார்க்க பொருளைத் தொடுங்கள்',
-    all: 'எல்லாப் பொருட்களும்',
+    categoriesTitle: 'பொருள் வகைகள்',
+    categoriesSub: 'வகையின் அடிப்படையில் பார்க்கவும்',
+    allProducts: 'எல்லாப் பொருட்களும்',
     searchResults: 'தேடல் முடிவுகள்',
-    upToDate: 'விலைகள் உடனுக்குடன் புதுப்பிக்கப்படும்',
+    upToDate: 'அனைத்து அளவுகளுக்கான விலைகளும் கீழே உள்ளன',
     print: 'விலைப் பட்டியலை அச்சிடுக',
-    recent: 'சமீபத்தில் புதுப்பிக்கப்பட்டவை',
-    recentSub: 'கடைசியாக மாற்றப்பட்ட 5 பொருட்கள்',
     printSubtitle: 'மளிகை விலைப் பட்டியல்',
     productCol: 'பொருள்',
+    categoryCol: 'வகை',
+    qtyCol: 'அளவு',
     priceCol: 'விலை',
-    unitCol: 'அலகு',
     footer: 'விலைகள் கடை நிர்வாகியால் பராமரிக்கப்படுகின்றன · ARASU MALIGAI',
     loading: 'பொருட்கள் ஏற்றப்படுகின்றன...',
     notFound: 'பொருள் கிடைக்கவில்லை',
-    serverError: 'சேவையகத்தைத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
-    updated: 'கடைசியாக மாற்றப்பட்டது',
-    kg: 'கிலோ',
-    litre: 'லிட்டர்',
-    piece: 'எண்ணிக்கை',
-    packet: 'பாக்கெட்',
+    priceNotUpdated: 'விலை இன்னும் புதுப்பிக்கப்படவில்லை',
+    updated: 'புதுப்பிப்பு',
+    selectQty: 'அளவைத் தேர்ந்தெடுக்கவும்',
+    fixedPack: 'நிலையான விலை',
+    bagPack: 'மூட்டை / மொத்த விலை',
+    itemsCount: 'பொருட்கள்',
   },
 };
 
@@ -69,24 +67,24 @@ try {
 } catch {}
 if (!dict[lang]) lang = 'en';
 
-let recentRows = [];
-let frequentRows = [];
-let catalogue = readCatalogue();
-let hasLoaded = catalogue.length > 0;
+let categories = readStorage('arasu-categories', []);
+let catalogue = readStorage('arasu-products-v2', []);
+let activeCategory = 'all';
+let hasLoaded = catalogue.length > 0 && categories.length > 0;
 let searchRequest = 0;
 
-function readCatalogue() {
+function readStorage(key, fallback) {
   try {
-    const parsed = JSON.parse(localStorage.getItem('arasu-products') || '[]');
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+    return Array.isArray(parsed) ? parsed : fallback;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-function saveCatalogue(rows) {
+function saveStorage(key, val) {
   try {
-    localStorage.setItem('arasu-products', JSON.stringify(rows));
+    localStorage.setItem(key, JSON.stringify(val));
   } catch {}
 }
 
@@ -97,18 +95,51 @@ function norm(s = '') {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function localSearch(q) {
-  const n = norm(q);
-  return catalogue.filter(
-    (p) =>
-      !n ||
-      [p.name_tanglish, p.tanglish_name, p.name_ta, p.name_en, p.category].some((x) =>
-        norm(x || '').includes(n)
-      )
-  );
+function esc(s = '') {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
 }
 
-async function fetchJSON(url, opts = {}, timeoutMs = 8000) {
+const money = (n) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(n);
+
+function formatUnit(u = '') {
+  if (['sachet', 'packet', 'bottle', 'bag', 'piece'].includes(u)) {
+    return u.charAt(0).toUpperCase() + u.slice(1);
+  }
+  return u;
+}
+
+function basePackLabel(p) {
+  const unit = formatUnit(p.base_unit || '');
+  let label = `${p.base_quantity} ${unit}`;
+  if (p.pricing_type === 'bulk' && p.bag_weight) {
+    label += ` (${p.bag_weight} kg)`;
+  }
+  return label;
+}
+
+function dateTime(value) {
+  if (!value) return '—';
+  try {
+    return new Intl.DateTimeFormat(lang === 'ta' ? 'ta-IN' : 'en-IN', {
+      dateStyle: 'medium',
+    }).format(new Date(value));
+  } catch {
+    return String(value);
+  }
+}
+
+async function fetchJSON(url, opts = {}, timeoutMs = 10000) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -140,148 +171,218 @@ function setConnection() {
   el.classList.toggle('offline', !on);
 }
 
-const money = (n) =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  }).format(n);
-
-function esc(s = '') {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[c]));
+function localSearch(q, catId) {
+  const n = norm(q);
+  return catalogue.filter((p) => {
+    if (catId !== 'all' && p.category_id !== catId) return false;
+    if (!n) return true;
+    return [p.name_en, p.tanglish_name, p.name_tanglish, p.name_ta, p.category_en, p.category_ta].some(
+      (x) => norm(x || '').includes(n)
+    );
+  });
 }
 
-function dateTime(value) {
-  if (!value) return '—';
-  try {
-    return new Intl.DateTimeFormat(lang === 'ta' ? 'ta-IN' : 'en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(value));
-  } catch {
-    return String(value);
+function renderCategoryTabs() {
+  const wrap = $('#category-tabs');
+  if (!wrap) return;
+  const allCount = catalogue.length;
+  const counts = {};
+  for (const p of catalogue) {
+    counts[p.category_id] = (counts[p.category_id] || 0) + 1;
   }
-}
 
-function productName(p) {
-  return p.name_tanglish || p.tanglish_name || p.name_en || p.name_ta;
+  const tabs = [
+    `<button type="button" role="tab" aria-selected="${activeCategory === 'all'}" class="cat-tab ${
+      activeCategory === 'all' ? 'active' : ''
+    }" data-cat="all"><span class="cat-label"><b>${esc(dict[lang].allProducts)}</b></span><small>${allCount}</small></button>`,
+    ...categories.map((c) => {
+      const label = lang === 'ta' ? c.name_ta : c.name_en;
+      const sub = lang === 'ta' ? c.name_en : c.name_ta;
+      return `<button type="button" role="tab" aria-selected="${activeCategory === c.id}" class="cat-tab ${
+        activeCategory === c.id ? 'active' : ''
+      }" data-cat="${esc(c.id)}"><span class="cat-label"><b>${esc(label)}</b><span class="cat-sub">${esc(
+        sub
+      )}</span></span><small>${counts[c.id] || 0}</small></button>`;
+    }),
+  ];
+  wrap.innerHTML = tabs.join('');
 }
 
 function card(p) {
-  const unit = dict[lang][p.unit] || p.unit;
-  const other = [p.name_ta, p.name_en]
-    .filter(Boolean)
-    .filter((n) => n.toLowerCase() !== productName(p).toLowerCase())
-    .join(' · ');
-  return `<article class="product-card" data-product-id="${esc(p.id)}" tabindex="0"><p class="product-name">${esc(productName(p))}</p><p class="product-en">${esc(other)}</p><div class="price-main">${money(p.price)} <span class="unit-label">/ ${unit}</span></div>${p.unit === 'kg' ? `<div class="portions"><span class="portion">500 g · ${money(p.price_500g)}</span><span class="portion">250 g · ${money(p.price_250g)}</span></div>` : ''}${p.notes ? `<p class="notes">${esc(p.notes)}</p>` : ''}<div class="updated">${dict[lang].updated}: ${dateTime(p.updated_at)}</div></article>`;
+  const primaryName = lang === 'ta' ? p.name_ta : p.name_en;
+  const secondaryName = lang === 'ta' ? p.name_en : p.name_ta;
+  const tanglish = p.tanglish_name || p.name_tanglish || '';
+  const showTanglish = tanglish && tanglish.toLowerCase() !== primaryName.toLowerCase();
+
+  const options = Array.isArray(p.price_options) ? p.price_options : [];
+  const defaultOpt = options.find((o) => o.is_base) || options[0] || null;
+
+  let pricingHtml = '';
+  if (!p.has_price || !defaultOpt) {
+    pricingHtml = `
+      <div class="price-missing-box">
+        <span class="badge-missing">${esc(dict[lang].priceNotUpdated)}</span>
+        <span class="pack-label">${esc(basePackLabel(p))}</span>
+      </div>`;
+  } else if (options.length > 1) {
+    pricingHtml = `
+      <div class="price-display">
+        <span class="price-main" data-price-value>${money(defaultOpt.price)}</span>
+        <span class="unit-label">/ <span data-price-label>${esc(defaultOpt.label)}</span></span>
+      </div>
+      <div class="qty-price-grid" role="group" aria-label="${esc(dict[lang].selectQty)}">
+        ${options
+          .map(
+            (opt) =>
+              `<button type="button" class="qty-price-item ${opt.key === defaultOpt.key ? 'active' : ''}" data-qty-key="${esc(
+                opt.key
+              )}" data-qty-price="${opt.price}" data-qty-label="${esc(opt.label)}"><span class="qp-qty">${esc(
+                opt.label
+              )}</span><strong class="qp-price">${money(opt.price)}</strong></button>`
+          )
+          .join('')}
+      </div>`;
+  } else {
+    const tag = p.pricing_type === 'bulk' ? dict[lang].bagPack : dict[lang].fixedPack;
+    pricingHtml = `
+      <div class="price-display">
+        <span class="price-main">${money(defaultOpt.price)}</span>
+        <span class="unit-label">/ ${esc(defaultOpt.label)}</span>
+      </div>
+      <div class="pack-meta"><span class="pack-badge">${esc(tag)}</span></div>`;
+  }
+
+  return `
+    <article class="product-card" data-product-id="${esc(p.id)}">
+      <div class="product-head">
+        <p class="product-name">${esc(primaryName)}</p>
+        <p class="product-ta">${esc(secondaryName)}</p>
+        ${showTanglish ? `<p class="product-tanglish">${esc(tanglish)}</p>` : ''}
+      </div>
+      ${pricingHtml}
+      <div class="updated">${esc(dict[lang].updated)}: ${dateTime(p.updated_at)}</div>
+    </article>`;
 }
 
 function printRow(p) {
-  return `<tr><td><strong>${esc(productName(p))}</strong><small>${esc([p.name_ta, p.name_en].filter(Boolean).join(' · '))}</small></td><td>${money(p.price)}</td><td>${esc(dict[lang][p.unit] || p.unit)}</td></tr>`;
+  const cat = lang === 'ta' ? p.category_ta : p.category_en;
+  const priceText = p.has_price && p.base_price != null ? money(p.base_price) : dict[lang].priceNotUpdated;
+  return `<tr>
+    <td><strong>${esc(p.name_en)}</strong><small>${esc(p.name_ta)}${p.tanglish_name ? ` · ${esc(p.tanglish_name)}` : ''}</small></td>
+    <td>${esc(cat)}</td>
+    <td>${esc(basePackLabel(p))}</td>
+    <td>${esc(priceText)}</td>
+  </tr>`;
 }
 
 function syncClearButton() {
   $('#clear').classList.toggle('hidden', !search.value.trim());
 }
 
-function renderRows(rows) {
-  results.innerHTML = rows.length
-    ? rows.map(card).join('')
-    : `<div class="empty">${hasLoaded ? dict[lang].notFound : dict[lang].loading}</div>`;
+function renderGroupedOrFlat(rows, q) {
+  if (!rows.length) {
+    results.className = 'product-grid';
+    results.innerHTML = `<div class="empty">${hasLoaded ? esc(dict[lang].notFound) : esc(dict[lang].loading)}</div>`;
+    $('#print-rows').innerHTML = '';
+    return;
+  }
+
   $('#print-rows').innerHTML = rows.map(printRow).join('');
-}
 
-function renderFrequentChips() {
-  const rows = frequentRows.length ? frequentRows : catalogue.slice(0, 8);
-  $('#frequent').innerHTML = rows
-    .slice(0, 8)
-    .map((p) => `<button type="button" class="chip" data-id="${esc(p.id)}">${esc(productName(p))}</button>`)
-    .join('');
-}
+  // When viewing All Products without a search filter, group products cleanly by category.
+  if (activeCategory === 'all' && !q && categories.length) {
+    results.className = 'category-groups';
+    const byCat = new Map();
+    for (const p of rows) {
+      if (!byCat.has(p.category_id)) byCat.set(p.category_id, []);
+      byCat.get(p.category_id).push(p);
+    }
+    const sectionsHtml = categories
+      .filter((c) => byCat.has(c.id))
+      .map((c) => {
+        const list = byCat.get(c.id);
+        const title = lang === 'ta' ? `${c.name_ta} · ${c.name_en}` : `${c.name_en} · ${c.name_ta}`;
+        return `
+          <div class="category-group" data-group="${esc(c.id)}">
+            <div class="category-group-head">
+              <h3>${esc(title)}</h3>
+              <span class="cat-count">${list.length} ${esc(dict[lang].itemsCount)}</span>
+            </div>
+            <div class="product-grid">${list.map(card).join('')}</div>
+          </div>`;
+      })
+      .join('');
+    results.innerHTML = sectionsHtml;
+    return;
+  }
 
-function renderRecentCards() {
-  const rows = recentRows.length
-    ? recentRows
-    : [...catalogue]
-        .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
-        .slice(0, 5);
-  $('#recent').innerHTML = rows.length
-    ? rows.map(card).join('')
-    : `<div class="empty">${hasLoaded ? dict[lang].notFound : dict[lang].loading}</div>`;
+  results.className = 'product-grid';
+  results.innerHTML = rows.map(card).join('');
 }
 
 async function render() {
   const requestId = ++searchRequest;
   const q = search.value.trim();
   syncClearButton();
-  $('#frequent-section').classList.toggle('hidden', !!q);
-  $('#results-title').textContent = q ? dict[lang].searchResults : dict[lang].all;
-  $('#results-sub').textContent = q ? `“${q}”` : dict[lang].upToDate;
 
-  if (!q && catalogue.length) {
-    renderRows(catalogue);
-    return;
+  const selectedCatObj = categories.find((c) => c.id === activeCategory);
+  if (q) {
+    $('#results-title').textContent = dict[lang].searchResults;
+    $('#results-sub').textContent = selectedCatObj
+      ? `“${q}” · ${lang === 'ta' ? selectedCatObj.name_ta : selectedCatObj.name_en}`
+      : `“${q}”`;
+  } else if (selectedCatObj) {
+    $('#results-title').textContent =
+      lang === 'ta'
+        ? `${selectedCatObj.name_ta} · ${selectedCatObj.name_en}`
+        : `${selectedCatObj.name_en} · ${selectedCatObj.name_ta}`;
+    $('#results-sub').textContent = dict[lang].upToDate;
+  } else {
+    $('#results-title').textContent = dict[lang].allProducts;
+    $('#results-sub').textContent = dict[lang].upToDate;
   }
 
-  if (!hasLoaded && !q) {
-    renderRows([]);
+  if (!hasLoaded && !catalogue.length) {
+    renderGroupedOrFlat([], q);
     return;
   }
 
   let rows;
-  if (!navigator.onLine) {
-    rows = localSearch(q);
+  if (!q) {
+    rows = localSearch('', activeCategory);
+  } else if (!navigator.onLine) {
+    rows = localSearch(q, activeCategory);
   } else {
     try {
-      rows = await fetchJSON('/api/products/search?q=' + encodeURIComponent(q));
+      const params = new URLSearchParams({ q });
+      if (activeCategory !== 'all') params.set('category', activeCategory);
+      rows = await fetchJSON('/api/products/search?' + params.toString());
     } catch {
-      rows = localSearch(q);
+      rows = localSearch(q, activeCategory);
     }
   }
   if (requestId !== searchRequest) return;
-  renderRows(rows);
-}
-
-async function loadFrequent() {
-  try {
-    frequentRows = await fetchJSON('/api/products/frequent');
-  } catch {
-    frequentRows = catalogue.slice(0, 8);
-  }
-  renderFrequentChips();
-}
-
-async function loadRecent() {
-  try {
-    recentRows = await fetchJSON('/api/products/recent');
-  } catch {
-    recentRows = [...catalogue]
-      .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
-      .slice(0, 5);
-  }
-  renderRecentCards();
+  renderGroupedOrFlat(rows, q);
 }
 
 async function refreshCatalogue() {
   try {
-    const rows = await fetchJSON('/api/products', {}, 12000);
+    const [cats, rows] = await Promise.all([
+      fetchJSON('/api/categories', {}, 12000),
+      fetchJSON('/api/products', {}, 12000),
+    ]);
+    categories = Array.isArray(cats) ? cats : [];
     catalogue = Array.isArray(rows) ? rows : [];
     hasLoaded = true;
-    saveCatalogue(catalogue);
+    saveStorage('arasu-categories', categories);
+    saveStorage('arasu-products-v2', catalogue);
     setConnection();
+    renderCategoryTabs();
     await render();
-    await Promise.allSettled([loadFrequent(), loadRecent()]);
   } catch {
     hasLoaded = true;
     setConnection();
-    renderFrequentChips();
-    renderRecentCards();
+    renderCategoryTabs();
     await render();
   }
 }
@@ -293,8 +394,8 @@ function applyLanguage() {
   });
   search.placeholder =
     lang === 'ta'
-      ? 'பொருளைத் தேடுங்கள்... (உதா: pacharisi / paruppu)'
-      : 'Search products... (e.g. pacharisi / paruppu)';
+      ? 'பொருளைத் தேடுங்கள்... (உதா: manjal / arisi / தக்காளி)'
+      : 'Search products... (e.g. manjal / arisi / tomato)';
   $('#clear').setAttribute('aria-label', lang === 'ta' ? 'தேடலை அழி' : 'Clear search');
   $('#language-label').textContent = lang === 'ta' ? 'English' : 'தமிழ்';
   $('#theme-toggle').textContent = document.body.classList.contains('dark') ? '☀' : '☾';
@@ -307,29 +408,38 @@ function applyLanguage() {
     dateStyle: 'long',
   }).format(new Date());
   setConnection();
-  renderFrequentChips();
-  renderRecentCards();
+  renderCategoryTabs();
   render();
 }
 
-$('#frequent').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-id]');
-  if (!b) return;
-  fetch(`/api/products/${encodeURIComponent(b.dataset.id)}/search`, { method: 'POST' }).catch(() => {});
-  search.value = b.textContent;
-  await render();
-  $('#results-section').scrollIntoView({ behavior: 'smooth' });
+$('#category-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-cat]');
+  if (!btn) return;
+  activeCategory = btn.dataset.cat;
+  renderCategoryTabs();
+  render();
 });
 
 results.addEventListener('click', (e) => {
-  const c = e.target.closest('[data-product-id]');
-  if (c) fetch(`/api/products/${encodeURIComponent(c.dataset.productId)}/search`, { method: 'POST' }).catch(() => {});
+  const qtyBtn = e.target.closest('[data-qty-key]');
+  if (qtyBtn) {
+    const cardEl = qtyBtn.closest('.product-card');
+    if (!cardEl) return;
+    cardEl.querySelectorAll('[data-qty-key]').forEach((b) => b.classList.toggle('active', b === qtyBtn));
+    const priceEl = cardEl.querySelector('[data-price-value]');
+    const labelEl = cardEl.querySelector('[data-price-label]');
+    if (priceEl) priceEl.textContent = money(Number(qtyBtn.dataset.qtyPrice));
+    if (labelEl) labelEl.textContent = qtyBtn.dataset.qtyLabel;
+    return;
+  }
 });
 
 $('.brand').addEventListener('click', (e) => {
   if (location.pathname === '/') {
     e.preventDefault();
     search.value = '';
+    activeCategory = 'all';
+    renderCategoryTabs();
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -347,6 +457,8 @@ $('#print').onclick = () => {
 document.querySelectorAll('.search-example').forEach((b) => {
   b.onclick = () => {
     search.value = b.dataset.query;
+    activeCategory = 'all';
+    renderCategoryTabs();
     render();
   };
 });

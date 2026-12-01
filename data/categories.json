@@ -1,0 +1,56 @@
+[
+  {
+    "id": "pooja-items",
+    "name_en": "Pooja Items",
+    "name_ta": "பூஜை பொருட்கள்",
+    "order": 1
+  },
+  {
+    "id": "cooking-oils",
+    "name_en": "Cooking Oils",
+    "name_ta": "சமையல் எண்ணெய்",
+    "order": 2
+  },
+  {
+    "id": "rice-varieties",
+    "name_en": "Rice Varieties",
+    "name_ta": "அரிசி வகைகள்",
+    "order": 3
+  },
+  {
+    "id": "spices-groceries",
+    "name_en": "Spices & Groceries",
+    "name_ta": "மளிகைப் பொருட்கள்",
+    "order": 4
+  },
+  {
+    "id": "shampoo-personal-care",
+    "name_en": "Shampoo & Personal Care",
+    "name_ta": "தனிப்பட்ட பராமரிப்பு",
+    "order": 5
+  },
+  {
+    "id": "animal-feed-bran",
+    "name_en": "Animal Feed & Bran",
+    "name_ta": "கால்நடை தீவனம்",
+    "order": 6
+  },
+  {
+    "id": "cleaning-products",
+    "name_en": "Cleaning Products",
+    "name_ta": "சுத்தம் செய்யும் பொருட்கள்",
+    "order": 7
+  },
+  {
+    "id": "vegetables",
+    "name_en": "Vegetables",
+    "name_ta": "காய்கறிகள்",
+    "order": 8
+  },
+  {
+    "id": "others",
+    "name_en": "Others",
+    "name_ta": "மற்றவை",
+    "order": 9
+  }
+]
