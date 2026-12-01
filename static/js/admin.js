@@ -450,7 +450,7 @@ function formatUnit(u = '') {
 
 function renderRows() {
   if (!$('#admin-rows')) return;
-  const q = ($('#admin-search').value || '').trim().toLowerCase();
+  const q = ($('#admin-search').value || '').trim();
   const priceMode = $('#price-filter') ? $('#price-filter').value : 'all';
 
   const catObj = categories.find((c) => c.id === selectedCategory);
@@ -462,16 +462,16 @@ function renderRows() {
       : D[lang].allProducts;
   }
 
-  const list = allProducts.filter((p) => {
+  let list = allProducts.filter((p) => {
     if (selectedCategory !== 'all' && p.category_id !== selectedCategory) return false;
     if (priceMode === 'priced' && !p.has_price) return false;
     if (priceMode === 'missing' && p.has_price) return false;
-    if (!q) return true;
-    return [p.name_en, p.tanglish_name, p.name_ta, p.category_en, p.category_ta]
-      .join(' ')
-      .toLowerCase()
-      .includes(q);
+    return true;
   });
+
+  if (q) {
+    list = window.ArasuSearch.filterAndSort(list, q);
+  }
 
   if ($('#admin-list-sub')) {
     $('#admin-list-sub').textContent = `${list.length} ${D[lang].showingCount}`;

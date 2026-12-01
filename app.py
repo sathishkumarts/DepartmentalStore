@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -347,7 +348,63 @@ def romanize(text):
 
 
 def norm(s):
-    return "".join(ch for ch in unicodedata.normalize("NFKC", str(s)).casefold().strip() if ch.isalnum())
+    return "".join(
+        ch
+        for ch in unicodedata.normalize("NFKC", str(s)).casefold().strip()
+        if unicodedata.category(ch)[0] in ("L", "M", "N")
+    )
+
+
+def _split_tokens(text: str) -> list[str]:
+    return [norm(tok) for tok in re.split(r"[\s/()\-.,]+", str(text or "")) if norm(tok)]
+
+
+def search_rank(product: dict, q: str):
+    """Return a sort key tuple if product matches q, else None.
+
+    Priority order:
+      1. Match tier: exact (0) < name starts-with (1) < word starts-with (2) < substring (3, len >= 2 only)
+      2. Language: Tanglish (0) < English (1) < Tamil (2)
+      3. Source within Tanglish: explicit tanglish_name (0) < romanized Tamil (1)
+      4. Match position / token index
+    """
+    query = norm(q)
+    if not query:
+        return (0, 0, 0, 0)
+
+    tanglish = (product.get("tanglish_name") or "").strip() or romanize(product.get("name_ta", ""))
+    candidates = [
+        (0, 0, tanglish),
+        (1, 0, product.get("name_en", "")),
+        (2, 0, product.get("name_ta", "")),
+    ]
+
+    best = None
+    allow_substring = len(query) >= 2
+    for lang_rank, source_rank, raw_field in candidates:
+        field_norm = norm(raw_field)
+        if not field_norm:
+            continue
+        if field_norm == query:
+            cand = (0, lang_rank, source_rank, 0)
+        elif field_norm.startswith(query):
+            cand = (1, lang_rank, source_rank, 0)
+        else:
+            tokens = _split_tokens(raw_field)
+            word_idx = next((idx for idx, tok in enumerate(tokens[1:], 1) if tok.startswith(query)), None)
+            if word_idx is not None:
+                cand = (2, lang_rank, source_rank, word_idx)
+            elif allow_substring and query in field_norm:
+                cand = (3, lang_rank, source_rank, field_norm.index(query))
+            else:
+                continue
+        if best is None or cand < best:
+            best = cand
+    return best
+
+
+def matches(product, q):
+    return search_rank(product, q) is not None
 
 
 def serialize_product(p: dict, include_history: bool = False) -> dict:
@@ -383,22 +440,6 @@ def serialize_product(p: dict, include_history: bool = False) -> dict:
     if include_history:
         out["history"] = p.get("history", [])
     return out
-
-
-def matches(product, q):
-    query = norm(q)
-    if not query:
-        return True
-    cat = CATEGORY_BY_ID.get(product.get("category_id", ""), {})
-    fields = [
-        product.get("name_en", ""),
-        product.get("tanglish_name", ""),
-        product.get("name_ta", ""),
-        cat.get("name_en", ""),
-        cat.get("name_ta", ""),
-        romanize(product.get("name_ta", "")),
-    ]
-    return any(query in norm(field) for field in fields)
 
 
 MESSAGES = {
@@ -532,30 +573,37 @@ def api_categories():
     return jsonify(CATEGORIES)
 
 
+def _filtered_sorted_products(cat_id: str, q: str, active_only: bool = True, include_history: bool = False) -> list[dict]:
+    q_clean = norm(q)
+    matched = []
+    for p in products():
+        if active_only and not p.get("active", True):
+            continue
+        if cat_id and p.get("category_id") != cat_id:
+            continue
+        if q_clean:
+            rank = search_rank(p, q)
+            if rank is None:
+                continue
+            matched.append((rank, _sort_key(p), p))
+        else:
+            matched.append(((0, 0, 0, 0), _sort_key(p), p))
+    matched.sort(key=lambda item: (item[0], item[1]))
+    return [serialize_product(item[2], include_history=include_history) for item in matched]
+
+
 @app.get("/api/products")
 def api_products():
     cat_id = (request.args.get("category") or "").strip()
     q = request.args.get("q", "")
-    rows = [
-        serialize_product(p)
-        for p in products()
-        if p.get("active", True) and (not cat_id or p.get("category_id") == cat_id) and matches(p, q)
-    ]
-    rows.sort(key=_sort_key)
-    return jsonify(rows)
+    return jsonify(_filtered_sorted_products(cat_id, q, active_only=True))
 
 
 @app.get("/api/products/search")
 def search_products():
     q = request.args.get("q", "")
     cat_id = (request.args.get("category") or "").strip()
-    rows = [
-        serialize_product(p)
-        for p in products()
-        if p.get("active", True) and (not cat_id or p.get("category_id") == cat_id) and matches(p, q)
-    ]
-    rows.sort(key=_sort_key)
-    return jsonify(rows)
+    return jsonify(_filtered_sorted_products(cat_id, q, active_only=True))
 
 
 @app.get("/api/products/frequent")
@@ -632,13 +680,7 @@ def lock_admin():
 def admin_products():
     cat_id = (request.args.get("category") or "").strip()
     q = request.args.get("q", "")
-    rows = [
-        serialize_product(p, include_history=True)
-        for p in products()
-        if (not cat_id or p.get("category_id") == cat_id) and matches(p, q)
-    ]
-    rows.sort(key=_sort_key)
-    return jsonify(rows)
+    return jsonify(_filtered_sorted_products(cat_id, q, active_only=False, include_history=True))
 
 
 @app.get("/api/admin/stats")

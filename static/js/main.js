@@ -89,10 +89,7 @@ function saveStorage(key, val) {
 }
 
 function norm(s = '') {
-  return String(s)
-    .normalize('NFKC')
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, '');
+  return window.ArasuSearch.norm(s);
 }
 
 function esc(s = '') {
@@ -172,14 +169,8 @@ function setConnection() {
 }
 
 function localSearch(q, catId) {
-  const n = norm(q);
-  return catalogue.filter((p) => {
-    if (catId !== 'all' && p.category_id !== catId) return false;
-    if (!n) return true;
-    return [p.name_en, p.tanglish_name, p.name_tanglish, p.name_ta, p.category_en, p.category_ta].some(
-      (x) => norm(x || '').includes(n)
-    );
-  });
+  const filtered = catalogue.filter((p) => catId === 'all' || p.category_id === catId);
+  return window.ArasuSearch.filterAndSort(filtered, q);
 }
 
 function renderCategoryTabs() {
