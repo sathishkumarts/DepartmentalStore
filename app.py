@@ -447,7 +447,7 @@ MESSAGES = {
     "csrf_failed": ("Security verification failed. Please refresh the page.", "பாதுகாப்பு சரிபார்ப்பு தோல்வியடைந்தது. பக்கத்தை புதுப்பிக்கவும்."),
     "not_found": ("Product not found", "பொருள் கிடைக்கவில்லை"),
     "wrong_password": ("Incorrect password. Please try again.", "தவறான கடவுச்சொல். மீண்டும் முயற்சிக்கவும்."),
-    "name_required": ("English, Tanglish and Tamil names are required", "ஆங்கிலம், Tanglish மற்றும் தமிழ் பெயர்கள் கட்டாயம்"),
+    "name_required": ("English and Tanglish names are required", "ஆங்கிலம் மற்றும் Tanglish பெயர்கள் கட்டாயம்"),
     "name_too_long": ("Name must be 120 characters or fewer", "பெயர் 120 எழுத்துகளுக்குள் இருக்க வேண்டும்"),
     "invalid_category": ("Please select a valid category", "சரியான வகையைத் தேர்ந்தெடுக்கவும்"),
     "invalid_quantity": ("Base quantity must be greater than zero", "அடிப்படை அளவு பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்"),
@@ -461,6 +461,8 @@ MESSAGES = {
     "invalid_backup_data": ("Invalid backup data; current products were not changed", "Backup தரவு தவறானது; தற்போதைய தரவு மாற்றப்படவில்லை"),
     "current_password_wrong": ("Current password is incorrect", "தற்போதைய கடவுச்சொல் தவறு"),
     "new_password_short": ("New password must be at least 4 characters", "புதிய கடவுச்சொல் குறைந்தது 4 எழுத்துகள் இருக்க வேண்டும்"),
+    "bill_empty": ("Add at least one item before generating a bill", "பில் உருவாக்க குறைந்தது ஒரு பொருளையாவது சேர்க்கவும்"),
+    "invalid_bill_item": ("Invalid bill item or unit price", "தவறான பில் பொருள் அல்லது விலை"),
 }
 
 
@@ -743,7 +745,7 @@ def validate_payload(data, existing=None):
     tanglish = str(data.get("tanglish_name", "")).strip()
     name_ta = str(data.get("name_ta", "")).strip()
     cat_id = str(data.get("category_id", "")).strip()
-    if not name_en or not tanglish or not name_ta:
+    if not name_en or not tanglish:
         return None, msg("name_required")
     if len(name_en) > 120 or len(tanglish) > 120 or len(name_ta) > 120:
         return None, msg("name_too_long")

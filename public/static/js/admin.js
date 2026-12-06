@@ -62,7 +62,7 @@ const D = {
     changePassword: 'Change password',
     englishNameRequired: 'English Name *',
     tanglishNameRequired: 'Tanglish Name *',
-    tamilNameRequired: 'Tamil Name *',
+    tamilNameLabel: 'Tamil Name',
     categoryRequired: 'Category *',
     pricingType: 'Pricing Type *',
     ptypeWeight: 'Weight (kg / g)',
@@ -143,7 +143,7 @@ const D = {
     changePassword: 'கடவுச்சொல் மாற்று',
     englishNameRequired: 'ஆங்கிலப் பெயர் *',
     tanglishNameRequired: 'Tanglish பெயர் *',
-    tamilNameRequired: 'தமிழ் பெயர் *',
+    tamilNameLabel: 'தமிழ் பெயர்',
     categoryRequired: 'வகை *',
     pricingType: 'விலை வகை *',
     ptypeWeight: 'எடை (kg / g)',
@@ -496,7 +496,7 @@ function renderRows() {
         return `<tr>
           <td>
             <strong>${esc(p.name_en)}</strong>
-            <small>${esc(p.name_ta)}${p.tanglish_name ? ` · ${esc(p.tanglish_name)}` : ''}</small>
+            <small>${esc([p.name_ta, p.tanglish_name].filter(Boolean).join(' · '))}</small>
           </td>
           <td>${esc(catName)}</td>
           <td>${esc(baseQtyLabel)}</td>

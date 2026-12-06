@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#247a45">
   <link rel="icon" href="/icons/store.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
-  <title>ARASU MALIGAI – Grocery Prices</title>
+  <title>ARASU MALIGAI – Grocery Prices & Billing</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
@@ -23,6 +23,11 @@
       <span id="connection" class="connection"></span>
       <button type="button" class="icon-button language-button" id="language-toggle" title="Switch language" aria-label="Switch language">🌐 <span id="language-label">தமிழ்</span></button>
       <button type="button" class="icon-button" id="theme-toggle" title="Dark theme" aria-label="Toggle dark theme">☾</button>
+      <button type="button" class="button secondary bill-hist-btn" id="open-bill-history" data-i18n="billsBtn">Bills</button>
+      <button type="button" class="button primary header-cart-btn" id="header-cart-btn" aria-label="Open cart (long press to reset)">
+        <span data-i18n="cartWord">Cart</span> (<span id="header-cart-count">0</span>)
+      </button>
+      <button type="button" class="icon-button danger-text hidden" id="header-cart-reset" title="Reset cart" aria-label="Reset cart">↺</button>
       <a class="button secondary" href="/admin" data-i18n="adminLogin">Admin Login</a>
     </div>
   </header>
@@ -58,7 +63,7 @@
         <div class="section-title">
           <div>
             <h2 id="results-title">All Products</h2>
-            <p id="results-sub">Tap a quantity option to check its calculated price</p>
+            <p id="results-sub">Add quantities with + / − to create a customer bill</p>
           </div>
           <button type="button" class="button secondary" id="print"><span data-i18n="print">Print price list</span></button>
         </div>
@@ -84,11 +89,158 @@
       </table>
     </section>
 
+    <section id="bill-print-sheet" aria-hidden="true"></section>
+
     <footer data-i18n="footer">Prices are maintained by the store administrator · ARASU MALIGAI</footer>
   </main>
 
+  <!-- Sticky Mobile/Desktop Floating Cart Bar -->
+  <div id="floating-cart-bar" class="floating-cart hidden" role="region" aria-label="Cart summary">
+    <div class="floating-cart-inner">
+      <div class="floating-cart-info">
+        <strong id="floating-cart-label">Cart (0 items)</strong>
+        <span id="floating-cart-total">₹0</span>
+      </div>
+      <div class="floating-cart-actions">
+        <button type="button" id="floating-cart-reset" class="button secondary danger-text" data-i18n="resetCartShort">Reset</button>
+        <button type="button" id="floating-cart-open" class="button primary" data-i18n="viewCart">View Cart &amp; Bill →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart & Billing Dialog -->
+  <dialog id="cart-dialog" class="cart-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow" data-i18n="billingTitle">CUSTOMER BILLING</p>
+        <h2 id="cart-dialog-title">Cart (0 items)</h2>
+      </div>
+      <button type="button" class="icon-close" data-close="cart-dialog" aria-label="Close">×</button>
+    </div>
+
+    <div id="cart-items-wrap" class="cart-items-wrap"></div>
+
+    <div id="cart-summary-box" class="cart-summary-box hidden">
+      <div class="cart-total-row">
+        <span data-i18n="subtotalLabel">Subtotal</span>
+        <strong id="cart-subtotal">₹0</strong>
+      </div>
+      <div class="cart-total-row grand">
+        <span data-i18n="totalPayable">Total Payable</span>
+        <strong id="cart-total">₹0</strong>
+      </div>
+    </div>
+
+    <div class="cart-footer-actions">
+      <button type="button" id="add-more-btn" class="button secondary" data-i18n="addMore">＋ Add more</button>
+      <button type="button" id="clear-cart-btn" class="button secondary danger-text hidden" data-i18n="clearCart">Clear cart</button>
+      <button type="button" id="generate-bill-btn" class="button primary hidden" data-i18n="generateBill">Generate Bill</button>
+    </div>
+  </dialog>
+
+  <!-- Clear Cart Confirmation Dialog -->
+  <dialog id="clear-cart-dialog">
+    <div class="dialog-head">
+      <h2 data-i18n="clearCartTitle">Clear Cart</h2>
+      <button type="button" class="icon-close" data-close="clear-cart-dialog" aria-label="Close">×</button>
+    </div>
+    <p data-i18n="clearCartConfirm">Are you sure you want to remove all items and price adjustments from the current cart?</p>
+    <div class="dialog-actions">
+      <button type="button" class="button secondary" data-close="clear-cart-dialog" data-i18n="cancel">Cancel</button>
+      <button type="button" id="confirm-clear-cart" class="button danger-btn" data-i18n="clearCart">Clear cart</button>
+    </div>
+  </dialog>
+
+  <!-- Generated Bill Preview & Share Dialog -->
+  <dialog id="bill-dialog" class="bill-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow" data-i18n="invoiceEyebrow">GENERATED BILL</p>
+        <h2 id="bill-dialog-heading">Bill Preview</h2>
+      </div>
+      <button type="button" class="icon-close" data-close="bill-dialog" aria-label="Close">×</button>
+    </div>
+
+    <div id="bill-preview-wrap" class="bill-preview-wrap"></div>
+
+    <div class="bill-actions-grid">
+      <button type="button" id="download-pdf-btn" class="button primary" data-i18n="downloadPdf">Download PDF</button>
+      <button type="button" id="download-png-btn" class="button secondary" data-i18n="downloadPng">Download Image (PNG)</button>
+      <button type="button" id="share-bill-btn" class="button secondary" data-i18n="shareBill">Share Bill</button>
+      <button type="button" id="whatsapp-bill-btn" class="button whatsapp-btn" data-i18n="shareWhatsapp">Share on WhatsApp</button>
+      <button type="button" id="print-bill-btn" class="button secondary" data-i18n="printBill">Print</button>
+      <button type="button" id="new-bill-btn" class="button secondary" data-i18n="startNewBill">Start New Bill</button>
+    </div>
+  </dialog>
+
+  <!-- WhatsApp Sharing Dialog -->
+  <dialog id="whatsapp-dialog">
+    <form id="whatsapp-form" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow" data-i18n="whatsappEyebrow">WHATSAPP SHARE</p>
+          <h2 data-i18n="whatsappTitle">Share on WhatsApp</h2>
+        </div>
+        <button type="button" class="icon-close" data-close="whatsapp-dialog" aria-label="Close">×</button>
+      </div>
+
+      <div class="wa-phone-row">
+        <label class="wa-cc-label">
+          <span data-i18n="countryCode">Code</span>
+          <select id="wa-country-code">
+            <option value="91" selected>India (+91)</option>
+            <option value="1">USA/CA (+1)</option>
+            <option value="44">UK (+44)</option>
+            <option value="65">SG (+65)</option>
+            <option value="971">UAE (+971)</option>
+            <option value="60">MY (+60)</option>
+            <option value="94">LK (+94)</option>
+          </select>
+        </label>
+        <label class="wa-num-label">
+          <span data-i18n="mobileNumber">Customer WhatsApp Number *</span>
+          <input id="wa-phone" type="tel" inputmode="numeric" placeholder="e.g. 9876543210" autocomplete="tel-national" required>
+        </label>
+      </div>
+
+      <p id="wa-error" class="form-error hidden" role="alert"></p>
+
+      <label class="wa-preview-label">
+        <span data-i18n="messagePreview">Bill Message Preview</span>
+        <textarea id="wa-message-preview" rows="7" readonly></textarea>
+      </label>
+
+      <p class="wa-note" data-i18n="waAttachNote">
+        Note: WhatsApp chat links pre-fill the bill text. To send the PDF/PNG receipt file, tap "Share Bill File" on mobile or download the PDF and attach it inside WhatsApp before pressing Send.
+      </p>
+
+      <div class="wa-action-stack">
+        <button type="button" id="wa-native-file-btn" class="button secondary hidden" data-i18n="waShareFile">Share Bill PDF / Image via Share Sheet</button>
+        <button type="button" id="wa-download-first-btn" class="button secondary" data-i18n="waDownloadAttach">Download PDF to Attach</button>
+        <div class="dialog-actions">
+          <button type="button" class="button secondary" data-close="whatsapp-dialog" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="button whatsapp-btn" data-i18n="openWhatsappChat">Open WhatsApp Chat</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Completed Bill History Dialog -->
+  <dialog id="bill-history-dialog" class="cart-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow" data-i18n="billHistoryEyebrow">COMPLETED BILLS</p>
+        <h2 data-i18n="billHistoryTitle">Recent Bills</h2>
+      </div>
+      <button type="button" class="icon-close" data-close="bill-history-dialog" aria-label="Close">×</button>
+    </div>
+    <div id="bill-history-list" class="bill-history-list"></div>
+  </dialog>
+
+  <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" title="Back to search" aria-label="Scroll to search">↑</button>
   <div id="toast" role="status"></div>
   <script src="/static/js/search.js"></script>
+  <script src="/static/js/bill.js"></script>
   <script src="/static/js/main.js"></script>
 </body>
 </html>
