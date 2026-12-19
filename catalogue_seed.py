@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-# Official Arasu Maligai product catalogue (71 products across 8 categories).
+# Official Arasu Maligai product catalogue (143 products across 9 categories).
 # Format: (category_id, name_en, tanglish_name, name_ta, base_quantity, base_unit, pricing_type, base_price)
 OFFICIAL_CATALOGUE = [
     # 1. Pooja Items (பூஜை பொருட்கள்)
@@ -89,6 +89,105 @@ OFFICIAL_CATALOGUE = [
     ("vegetables", "Broad Beans", "Avarai", "அவரை", 1, "kg", "weight", None),
     ("vegetables", "Red Broad Beans", "Kemp Avarai", "கெம்பு அவரை", 1, "kg", "weight", None),
     ("vegetables", "Yam", "Karunai", "கருணைக்கிழங்கு", 1, "kg", "weight", None),
+
+    # 9. Added Catalogue Items (Dals, Oils, Flours, Dry Fruits, Spices, Millets & Others)
+    # Dals, Grams & Peas
+    ("spices-groceries", "Toor dal", "Thuvaram Paruppu", "துவரம் பருப்பு", 1, "kg", "weight", None),
+    ("spices-groceries", "Channa dal", "Kadalai Paruppu", "கடலை பருப்பு", 1, "kg", "weight", None),
+    ("spices-groceries", "Green gram full", "Pachai Payaru", "பாசிப்பயறு", 1, "kg", "weight", None),
+    ("spices-groceries", "Green gram half", "Udaitha Paasi Paruppu", "உடைத்த பாசிப்பருப்பு", 1, "kg", "weight", None),
+    ("spices-groceries", "Black urad dal", "Karuppu Ulundhu", "கருப்பு உளுந்து", 1, "kg", "weight", None),
+    ("spices-groceries", "White urad dal", "Vellai Ulundhu", "வெள்ளை உளுந்து", 1, "kg", "weight", None),
+    ("spices-groceries", "Groundnut", "Nilakadalai", "நிலக்கடலை", 1, "kg", "weight", None),
+    ("spices-groceries", "White chickpeas (Big)", "Vellai Kondakadalai (Perusu)", "வெள்ளை கொண்டைக்கடலை (பெரியது)", 1, "kg", "weight", None),
+    ("spices-groceries", "White chickpeas (Small)", "Vellai Kondakadalai (Siru)", "வெள்ளை கொண்டைக்கடலை (சிறியது)", 1, "kg", "weight", None),
+    ("spices-groceries", "Black chickpeas", "Karuppu Kondakadalai", "கருப்பு கொண்டைக்கடலை", 1, "kg", "weight", None),
+    ("spices-groceries", "Green peas", "Pachai Pattani", "பச்சை பட்டாணி", 1, "kg", "weight", None),
+    ("spices-groceries", "White peas", "Vellai Pattani", "வெள்ளை பட்டாணி", 1, "kg", "weight", None),
+
+    # Egg & Dairy (Others)
+    ("others", "Egg tray", "Muttai Thattu", "முட்டை தட்டு", 1, "piece", "fixed", None),
+
+    # Cooking Oils
+    ("cooking-oils", "S.V.S Groundnut oil - 1L (Bottle)", "S.V.S Kadalai Ennai (Bottle)", "S.V.S கடலை எண்ணெய் (பாட்டில்)", 1, "L", "volume", None),
+    ("cooking-oils", "S.V.S Groundnut oil - 1L (Packet)", "S.V.S Kadalai Ennai (Packet)", "S.V.S கடலை எண்ணெய் (பாக்கெட்)", 1, "L", "volume", None),
+    ("cooking-oils", "Mr.Gold Groundnut oil - 1L", "Mr.Gold Kadalai Ennai", "மிஸ்டர் கோல்டு கடலை எண்ணெய்", 1, "L", "volume", None),
+    ("cooking-oils", "Mr.Gold Sunflower oil - 1L", "Mr.Gold Sooriyakanthi Ennai", "மிஸ்டர் கோல்டு சூரியகாந்தி எண்ணெய்", 1, "L", "volume", None),
+    ("cooking-oils", "Sunflower oil - 1L (Packet)", "Sooriyakanthi Ennai (Packet)", "சூரியகாந்தி எண்ணெய் (பாக்கெட்)", 1, "L", "volume", None),
+    ("cooking-oils", "Palm oil - 1L", "Pamayil", "பாமாயில்", 1, "L", "volume", None),
+
+    # Deepam Oils (Pooja Items)
+    ("pooja-items", "Maha Deepam Deepam oil (Packet)", "Maha Deepam Ennai (Packet)", "மகா தீபம் தீப எண்ணெய் (பாக்கெட்)", 1, "packet", "fixed", None),
+    ("pooja-items", "Maha Deepam Deepam oil (Bottle)", "Maha Deepam Ennai (Bottle)", "மகா தீபம் தீப எண்ணெய் (பாட்டில்)", 1, "bottle", "fixed", None),
+    ("pooja-items", "Nakshatra Deepam oil (Packet)", "Nakshatra Deepam Ennai (Packet)", "நக்ஷத்திரா தீப எண்ணெய் (பாக்கெட்)", 1, "packet", "fixed", None),
+    ("pooja-items", "Nakshatra Deepam oil (Bottle)", "Nakshatra Deepam Ennai (Bottle)", "நக்ஷத்திரா தீப எண்ணெய் (பாட்டில்)", 1, "bottle", "fixed", None),
+
+    # Coconut Oil
+    ("cooking-oils", "Coconut oil (Packet)", "Thengai Ennai (Packet)", "தேங்காய் எண்ணெய் (பாக்கெட்)", 1, "packet", "fixed", None),
+    ("cooking-oils", "Coconut oil (Bottle)", "Thengai Ennai (Bottle)", "தேங்காய் எண்ணெய் (பாட்டில்)", 1, "bottle", "fixed", None),
+
+    # Aval Varieties
+    ("spices-groceries", "Lase Aval", "Mellisaana Aval", "மெல்லிய அவல்", 1, "kg", "weight", None),
+    ("spices-groceries", "Red Aval", "Sivappu Aval", "சிவப்பு அவல்", 1, "kg", "weight", None),
+    ("spices-groceries", "Ketti Aval", "Ketti Aval", "கெட்டி அவல்", 1, "kg", "weight", None),
+
+    # Flours & Mixes
+    ("spices-groceries", "Maida (Loose)", "Maida (Loose)", "மைதா (திறந்தது)", 1, "kg", "weight", None),
+    ("spices-groceries", "Surya Maida (Loose)", "Surya Maida", "சூர்யா மைதா", 1, "kg", "weight", None),
+    ("spices-groceries", "Maida (Packet)", "Maida (Packet)", "மைதா (பாக்கெட்)", 1, "packet", "fixed", None),
+    ("spices-groceries", "Atta (Loose)", "Gothumai Maavu", "கோதுமை மாவு", 1, "kg", "weight", None),
+    ("spices-groceries", "Ashirvad Atta (Packet)", "Aashirvaad Atta", "ஆஷிர்வாத் கோதுமை மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Plisbury Atta (Packet)", "Pillsbury Atta", "பில்ஸ்பரி கோதுமை மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Mr.Gold Atta (Packet)", "Mr.Gold Atta", "மிஸ்டர் கோல்டு கோதுமை மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Rice flour (Packet)", "Arisi Maavu", "அரிசி மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Gram flour (Packet)", "Kadalai Maavu", "கடலை மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Corn flour (Packet)", "Sola Maavu", "சோள மாவு", 1, "packet", "fixed", None),
+    ("spices-groceries", "Aachi Bajji Bonda Mix", "Aachi Bajji Bonda Mix", "ஆச்சி பஜ்ஜி போண்டா மிக்ஸ்", 1, "packet", "fixed", None),
+    ("spices-groceries", "Sakthi Bajji Bonda Mix", "Sakthi Bajji Bonda Mix", "சக்தி பஜ்ஜி போண்டா மிக்ஸ்", 1, "packet", "fixed", None),
+    ("spices-groceries", "Madha Bajji Bonda Mix", "Madha Bajji Bonda Mix", "மாதா பஜ்ஜி போண்டா மிக்ஸ்", 1, "packet", "fixed", None),
+
+    # Roasted Snacks & Peas
+    ("spices-groceries", "Upu kadalai", "Uppu Kadalai", "உப்புக் கடலை", 1, "kg", "weight", None),
+    ("spices-groceries", "Yellow Pattani", "Manjal Pattani", "மஞ்சள் பட்டாணி", 1, "kg", "weight", None),
+    ("spices-groceries", "Kara pattani", "Kaara Pattani", "கார பட்டாணி", 1, "kg", "weight", None),
+
+    # Dry Fruits & Seeds
+    ("spices-groceries", "Badam", "Badham", "பாதாம்", 50, "g", "weight", None),
+    ("spices-groceries", "Pista", "Pistha", "பிஸ்தா", 50, "g", "weight", None),
+    ("spices-groceries", "Cashew", "Mundhiri", "முந்திரி", 50, "g", "weight", None),
+    ("spices-groceries", "Elachi", "Elakkai", "ஏலக்காய்", 50, "g", "weight", None),
+    ("spices-groceries", "Dry grapes", "Ularntha Thiratchai", "உலர் திராட்சை", 50, "g", "weight", None),
+    ("spices-groceries", "Dry grapes (Black)", "Karuppu Thiratchai", "கருப்பு உலர் திராட்சை", 50, "g", "weight", None),
+    ("spices-groceries", "Sabja seed", "Sabja Vidhai", "சப்ஜா விதை", 50, "g", "weight", None),
+    ("spices-groceries", "Badam pisen", "Badham Pisin", "பாதாம் பிசின்", 50, "g", "weight", None),
+    ("spices-groceries", "Albakota pazham", "Alpakoda Pazham", "அல்புகாரா பழம்", 50, "g", "weight", None),
+
+    # Dairy
+    ("others", "Milk", "Paal", "பால்", 1, "packet", "fixed", None),
+    ("others", "Curd", "Thayir", "தயிர்", 1, "packet", "fixed", None),
+
+    # Cleaning Supplies
+    ("cleaning-products", "Round Broomstick", "Vatta Thudaippam", "வட்ட துடைப்பம்", 1, "piece", "fixed", None),
+    ("cleaning-products", "Flat Broomstick", "Neela Thudaippam", "நீளமான துடைப்பம்", 1, "piece", "fixed", None),
+
+    # Whole Spices
+    ("spices-groceries", "Kerambu", "Kirambu", "கிராம்பு", 50, "g", "weight", None),
+    ("spices-groceries", "Lavagam", "Lavangam", "லவங்கம்", 50, "g", "weight", None),
+    ("spices-groceries", "Briyani leaf", "Biriyani Ilai", "பிரியாணி இலை", 50, "g", "weight", None),
+    ("spices-groceries", "Star anies", "Annasi Poo", "அன்னாசிப்பூ", 50, "g", "weight", None),
+    ("spices-groceries", "Patti", "Pattai", "பட்டை", 50, "g", "weight", None),
+    ("spices-groceries", "Kal pase", "Kalpasi", "கல்பாசி", 50, "g", "weight", None),
+    ("spices-groceries", "Karu seeragam", "Karunjeeragam", "கருஞ்சீரகம்", 50, "g", "weight", None),
+    ("spices-groceries", "Suku", "Sukku", "சுக்கு", 50, "g", "weight", None),
+
+    # Rava & Millets
+    ("spices-groceries", "Rava", "Ravai", "ரவை", 1, "kg", "weight", None),
+    ("spices-groceries", "Wheat rava", "Gothumai Ravai", "கோதுமை ரவை", 1, "kg", "weight", None),
+    ("spices-groceries", "Ragi flour", "Kelvaragu Maavu", "கேழ்வரகு மாவு", 1, "kg", "weight", None),
+    ("spices-groceries", "Ragi", "Kelvaragu", "கேழ்வரகு", 1, "kg", "weight", None),
+    ("spices-groceries", "Pearl millet", "Kambu", "கம்பு", 1, "kg", "weight", None),
+    ("spices-groceries", "Blunt staff", "Kuthiraivali", "குதிரைவாலி", 1, "kg", "weight", None),
+    ("spices-groceries", "Foxtail millet", "Thinai", "தினை", 1, "kg", "weight", None),
 ]
 
 

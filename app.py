@@ -32,7 +32,7 @@ from pricing import (
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 BACKUPS = ROOT / "backups"
-CATALOGUE_VERSION = 2
+CATALOGUE_VERSION = 3
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 DATABASE_URL = (
     os.environ.get("DATABASE_URL")
@@ -164,6 +164,45 @@ def _seed_value(key, fallback):
     return _load_json_file(FILES[key], fallback)
 
 
+def _norm_key(s) -> str:
+    return "".join(
+        ch
+        for ch in unicodedata.normalize("NFKC", str(s)).casefold().strip()
+        if unicodedata.category(ch)[0] in ("L", "M", "N")
+    )
+
+
+def _merge_missing_seed_products(existing_rows: list[dict], stamp: str) -> tuple[list[dict], int]:
+    merged = list(existing_rows)
+    existing_ids = {str(p.get("id")) for p in merged if p.get("id")}
+    existing_keys = {
+        (
+            p.get("category_id"),
+            _norm_key(p.get("name_en", "")),
+            _norm_key(p.get("name_ta", "")),
+            float(p.get("base_quantity") or 0),
+            normalize_unit(p.get("base_unit")),
+        )
+        for p in merged
+    }
+    added = 0
+    for item in build_seed_products(stamp):
+        key = (
+            item.get("category_id"),
+            _norm_key(item.get("name_en", "")),
+            _norm_key(item.get("name_ta", "")),
+            float(item.get("base_quantity") or 0),
+            normalize_unit(item.get("base_unit")),
+        )
+        if item["id"] in existing_ids or key in existing_keys:
+            continue
+        merged.append(item)
+        existing_ids.add(item["id"])
+        existing_keys.add(key)
+        added += 1
+    return merged, added
+
+
 def _db_ensure():
     global _DB_READY
     if _DB_READY:
@@ -204,10 +243,11 @@ def _db_ensure():
                 (Jsonb(CATEGORIES),),
             )
 
-            # Safe one-time migration from temporary sample products (v1) to official catalogue (v2).
             settings_row = conn.execute("SELECT value FROM arasu_app_data WHERE key='settings'").fetchone()
             settings_val = dict(settings_row[0]) if settings_row and isinstance(settings_row[0], dict) else _default_settings()
-            if int(settings_val.get("catalogue_version", 1)) < CATALOGUE_VERSION:
+            current_ver = int(settings_val.get("catalogue_version", 1))
+            if current_ver < 2:
+                # Safe one-time migration from temporary sample products (v1) to official catalogue (v2).
                 old_products = conn.execute("SELECT value FROM arasu_app_data WHERE key='products'").fetchone()
                 if old_products:
                     conn.execute("INSERT INTO arasu_product_backups (value) VALUES (%s)", (Jsonb(old_products[0]),))
@@ -225,6 +265,22 @@ def _db_ensure():
                     "INSERT INTO arasu_app_data (key,value,updated_at) VALUES ('categories',%s,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",
                     (Jsonb(CATEGORIES),),
                 )
+                conn.execute(
+                    "INSERT INTO arasu_app_data (key,value,updated_at) VALUES ('settings',%s,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",
+                    (Jsonb(settings_val),),
+                )
+            elif current_ver < CATALOGUE_VERSION:
+                # Non-destructive additive sync: keep all existing products/prices/history and append new catalogue items.
+                old_products = conn.execute("SELECT value FROM arasu_app_data WHERE key='products'").fetchone()
+                existing_rows = list(old_products[0]) if old_products and isinstance(old_products[0], list) else []
+                merged, added = _merge_missing_seed_products(existing_rows, now())
+                if added > 0 and old_products:
+                    conn.execute("INSERT INTO arasu_product_backups (value) VALUES (%s)", (Jsonb(old_products[0]),))
+                    conn.execute(
+                        "INSERT INTO arasu_app_data (key,value,updated_at) VALUES ('products',%s,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",
+                        (Jsonb(merged),),
+                    )
+                settings_val["catalogue_version"] = CATALOGUE_VERSION
                 conn.execute(
                     "INSERT INTO arasu_app_data (key,value,updated_at) VALUES ('settings',%s,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",
                     (Jsonb(settings_val),),
@@ -286,7 +342,8 @@ def init_data():
         settings = dict(seed_settings) if (isinstance(seed_settings, dict) and seed_settings.get("password_hash")) else _default_settings()
         atomic_write(FILES["settings"], settings)
 
-    if int(settings.get("catalogue_version", 1)) < CATALOGUE_VERSION:
+    current_ver = int(settings.get("catalogue_version", 1))
+    if current_ver < 2:
         if not IS_VERCEL and FILES["products"].exists():
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             shutil.copy2(FILES["products"], BACKUPS / f"products-v1-migrated-{stamp}.json")
@@ -300,6 +357,19 @@ def init_data():
         settings["catalogue_version"] = CATALOGUE_VERSION
         atomic_write(FILES["settings"], settings)
         return
+
+    if current_ver < CATALOGUE_VERSION:
+        existing_rows = _load_json_file(FILES["products"], [])
+        if not isinstance(existing_rows, list):
+            existing_rows = []
+        merged, added = _merge_missing_seed_products(existing_rows, now())
+        if added > 0:
+            if not IS_VERCEL and FILES["products"].exists():
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                shutil.copy2(FILES["products"], BACKUPS / f"products-v{current_ver}-synced-{stamp}.json")
+            atomic_write(FILES["products"], merged)
+        settings["catalogue_version"] = CATALOGUE_VERSION
+        atomic_write(FILES["settings"], settings)
 
     if not FILES["products"].exists():
         seed_products = _load_json_file(SEED_FILES["products"], None) if FILES["products"] != SEED_FILES["products"] else None
